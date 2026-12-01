@@ -5174,7 +5174,9 @@ end
 
 return ae end function a.A()
 -- ===================================================================
--- 悬浮按钮：圆角正方形 / 长按拖动 / 点击打开（原有 API 全部保留）
+-- 悬浮按钮：圆角正方形 / 标题显示在球内 / 长按拖动 / 点击打开
+-- 对外 API 全部保留：New / SetIcon / SetTitle / BindOpen / Visible /
+--                    SetScale / Edit / Button
 -- ===================================================================
 local OpenButton = {}
 
@@ -5186,8 +5188,8 @@ local NewRoundFrame = Creator.NewRoundFrame
 local clone = cloneref or clonereference or function(x) return x end
 local UIS = clone(game:GetService("UserInputService"))
 
-local BTN_SIZE = 58                  -- 正方形边长
-local CORNER = UDim.new(0, 18)       -- 圆角
+local BTN_SIZE = 64                  -- 正方形边长
+local CORNER = UDim.new(0, 18)       -- 圆角半径
 local HOLD_TIME = 0.35               -- 长按进入拖动的时长
 local CLICK_SLOP = 12                -- 判定为点击的最大位移
 
@@ -5195,363 +5197,356 @@ local C_CYAN = Color3.fromHex("#5BE9FF")
 local C_BLUE = Color3.fromHex("#7C8CFF")
 local C_PURPLE = Color3.fromHex("#C084FC")
 local C_BASE = Color3.fromHex("#0D1228")
+local C_TEXT = Color3.fromHex("#EAF2FF")
 
 local STROKE_COLOR = ColorSequence.new({
-ColorSequenceKeypoint.new(0, C_CYAN),
-ColorSequenceKeypoint.new(0.5, C_BLUE),
-ColorSequenceKeypoint.new(1, C_PURPLE),
+	ColorSequenceKeypoint.new(0, C_CYAN),
+	ColorSequenceKeypoint.new(0.5, C_BLUE),
+	ColorSequenceKeypoint.new(1, C_PURPLE),
 })
 
 function OpenButton.New(Window)
-local api = { Button = nil }
+	local api = { Button = nil }
 
-local iconFrame = nil
-local openCallback = nil
-local dragEnabled = true
-local strokeThickness = 1.6
-local currentTitle = Window.Title or "UI"
-local alwaysShowTitle = false
-local hovered = false
+	local iconFrame = nil
+	local openCallback = nil
+	local dragEnabled = true
+	local strokeThickness = 1.6
+	local currentTitle = Window.Title or "UI"
+	local hovered = false
 
--- ---------- 外观 ----------
-local container = New("Frame", {
-Size = UDim2.new(0, BTN_SIZE, 0, BTN_SIZE),
-Position = UDim2.new(0.5, 0, 0.5, 28),
-AnchorPoint = Vector2.new(0.5, 0.5),
-Parent = Window.Parent,
-BackgroundTransparency = 1,
-Active = false,
-Visible = false,
-Name = "OpenButton",
-})
-local uiscale = New("UIScale", { Scale = 1, Parent = container })
+	-- ---------- 外观：圆角正方形 ----------
+	local container = New("Frame", {
+		Size = UDim2.new(0, BTN_SIZE, 0, BTN_SIZE),
+		Position = UDim2.new(0.5, 0, 0.5, 28),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Parent = Window.Parent,
+		BackgroundTransparency = 1,
+		Active = false,
+		Visible = false,
+		Name = "OpenButton",
+	})
+	local uiscale = New("UIScale", { Scale = 1, Parent = container })
 
-local squareCorner = New("UICorner", { CornerRadius = CORNER })
-local strokeGradient = New("UIGradient", { Color = STROKE_COLOR, Rotation = 45 })
-local stroke = New("UIStroke", {
-Thickness = strokeThickness,
-ApplyStrokeMode = "Border",
-Color = Color3.new(1, 1, 1),
-Transparency = 0,
-}, { strokeGradient })
+	local squareCorner = New("UICorner", { CornerRadius = CORNER })
+	local strokeGradient = New("UIGradient", { Color = STROKE_COLOR, Rotation = 45 })
+	local stroke = New("UIStroke", {
+		Thickness = strokeThickness,
+		ApplyStrokeMode = "Border",
+		Color = Color3.new(1, 1, 1),
+		Transparency = 0,
+	}, { strokeGradient })
 
-local square = New("Frame", {
-Size = UDim2.new(0, BTN_SIZE, 0, BTN_SIZE),
-Position = UDim2.new(0.5, 0, 0.5, 0),
-AnchorPoint = Vector2.new(0.5, 0.5),
-Parent = container,
-BackgroundTransparency = 1,
-Active = false,
-ZIndex = 99,
-Name = "Square",
-}, { squareCorner, stroke })
-api.Button = square
+	local square = New("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = container,
+		BackgroundTransparency = 1,
+		Active = false,
+		ZIndex = 99,
+		Name = "Square",
+	}, { squareCorner, stroke })
+	api.Button = square
 
-local base = NewRoundFrame(18, "Squircle", {
-Size = UDim2.new(1, 0, 1, 0),
-Parent = square,
-ImageColor3 = C_BASE,
-ImageTransparency = 0.08,
-ZIndex = 100,
-Name = "Base",
-})
+	local base = NewRoundFrame(18, "Squircle", {
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = square,
+		ImageColor3 = C_BASE,
+		ImageTransparency = 0.08,
+		ZIndex = 100,
+		Name = "Base",
+	})
 
-local glowGradient = New("UIGradient", { Color = STROKE_COLOR, Rotation = 135 })
-local glow = NewRoundFrame(18, "Squircle", {
-Size = UDim2.new(1, 0, 1, 0),
-Parent = square,
-ImageColor3 = Color3.new(1, 1, 1),
-ImageTransparency = 0.88,
-ZIndex = 101,
-Name = "Glow",
-}, { glowGradient })
+	local glowGradient = New("UIGradient", { Color = STROKE_COLOR, Rotation = 135 })
+	local glow = NewRoundFrame(18, "Squircle", {
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = square,
+		ImageColor3 = Color3.new(1, 1, 1),
+		ImageTransparency = 0.88,
+		ZIndex = 101,
+		Name = "Glow",
+	}, { glowGradient })
 
-local glass = NewRoundFrame(18, "SquircleGlass", {
-Size = UDim2.new(1, 0, 1, 0),
-Parent = square,
-ImageColor3 = Color3.new(1, 1, 1),
-ImageTransparency = 0.82,
-ZIndex = 102,
-Name = "Glass",
-})
+	local glass = NewRoundFrame(18, "SquircleGlass", {
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = square,
+		ImageColor3 = Color3.new(1, 1, 1),
+		ImageTransparency = 0.82,
+		ZIndex = 102,
+		Name = "Glass",
+	})
 
-local iconHolder = New("Frame", {
-Size = UDim2.new(0, 28, 0, 28),
-Position = UDim2.new(0.5, 0, 0.5, 0),
-AnchorPoint = Vector2.new(0.5, 0.5),
-Parent = square,
-BackgroundTransparency = 1,
-ZIndex = 104,
-Name = "IconHolder",
-})
+	-- ---------- 球内内容：图标（可选）+ 标题（常驻球内） ----------
+	local iconHolder = New("Frame", {
+		Size = UDim2.new(0, 22, 0, 22),
+		Position = UDim2.new(0.5, 0, 0.5, -14),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Parent = square,
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 104,
+		Name = "IconHolder",
+	})
 
-local glyphGradient = New("UIGradient", { Color = STROKE_COLOR, Rotation = 45 })
-local glyphBody = NewRoundFrame(9, "Squircle", {
-Size = UDim2.new(1, 0, 1, 0),
-ImageColor3 = Color3.new(1, 1, 1),
-ZIndex = 105,
-}, { glyphGradient })
-local glyphDot = New("Frame", {
-Size = UDim2.new(0, 7, 0, 7),
-Position = UDim2.new(0.5, 0, 0.5, 0),
-AnchorPoint = Vector2.new(0.5, 0.5),
-BackgroundColor3 = C_BASE,
-BackgroundTransparency = 0.1,
-ZIndex = 106,
-}, { New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-local defaultGlyph = New("Frame", {
-Size = UDim2.new(1, 0, 1, 0),
-Parent = iconHolder,
-BackgroundTransparency = 1,
-Name = "DefaultGlyph",
-}, { glyphBody, glyphDot })
+	local titleLabel = New("TextLabel", {
+		Text = currentTitle,
+		TextSize = 14,
+		TextScaled = true,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		FontFace = Font.new(Creator.Font, Enum.FontWeight.Medium),
+		TextColor3 = C_TEXT,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -10, 1, -10),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Parent = square,
+		Visible = true,
+		ZIndex = 105,
+		Name = "Title",
+	}, {
+		New("UITextSizeConstraint", { MinTextSize = 7, MaxTextSize = 15 }),
+		New("UIStroke", { Thickness = 0.6, Color = C_BASE, Transparency = 0.45 }),
+	})
 
-local moveData = Creator.Icon("move")
-local moveIcon = New("ImageLabel", {
-Image = (moveData and moveData[1]) or "",
-ImageRectOffset = (moveData and moveData[2] and moveData[2].ImageRectPosition) or Vector2.new(0, 0),
-ImageRectSize = (moveData and moveData[2] and moveData[2].ImageRectSize) or Vector2.new(0, 0),
-Size = UDim2.new(0, 13, 0, 13),
-Position = UDim2.new(1, -5, 0, 5),
-AnchorPoint = Vector2.new(1, 0),
-Parent = square,
-BackgroundTransparency = 1,
-ImageColor3 = Color3.fromHex("#DCE4FF"),
-ImageTransparency = 0.15,
-Visible = false,
-ZIndex = 107,
-Name = "MoveIcon",
-})
+	local moveData = Creator.Icon("move")
+	local moveIcon = New("ImageLabel", {
+		Image = (moveData and moveData[1]) or "",
+		ImageRectOffset = (moveData and moveData[2] and moveData[2].ImageRectPosition) or Vector2.new(0, 0),
+		ImageRectSize = (moveData and moveData[2] and moveData[2].ImageRectSize) or Vector2.new(0, 0),
+		Size = UDim2.new(0, 13, 0, 13),
+		Position = UDim2.new(1, -5, 0, 5),
+		AnchorPoint = Vector2.new(1, 0),
+		Parent = square,
+		BackgroundTransparency = 1,
+		ImageColor3 = Color3.fromHex("#DCE4FF"),
+		ImageTransparency = 0.15,
+		Visible = false,
+		ZIndex = 107,
+		Name = "MoveIcon",
+	})
 
-local hitCorner = New("UICorner", { CornerRadius = CORNER })
-local hit = New("TextButton", {
-Size = UDim2.new(1, 0, 1, 0),
-Parent = square,
-BackgroundTransparency = 1,
-Text = "",
-Active = true,
-ZIndex = 110,
-Name = "TextButton",
-}, { hitCorner })
+	-- 透明点击层：覆盖整个正方形，负责长按与点击判定
+	local hitCorner = New("UICorner", { CornerRadius = CORNER })
+	local hit = New("TextButton", {
+		Size = UDim2.new(1, 0, 1, 0),
+		Parent = square,
+		BackgroundTransparency = 1,
+		Text = "",
+		Active = true,
+		ZIndex = 110,
+		Name = "TextButton",
+	}, { hitCorner })
 
-local titleLabel = New("TextLabel", {
-Text = currentTitle,
-TextSize = 12,
-FontFace = Font.new(Creator.Font, Enum.FontWeight.Medium),
-TextColor3 = Color3.fromHex("#E6ECFF"),
-BackgroundColor3 = Color3.fromHex("#101731"),
-BackgroundTransparency = 0.2,
-AutomaticSize = "XY",
-Position = UDim2.new(0.5, 0, 1, 10),
-AnchorPoint = Vector2.new(0.5, 0),
-Parent = container,
-Visible = false,
-ZIndex = 108,
-Name = "Title",
-}, {
-New("UICorner", { CornerRadius = UDim.new(1, 0) }),
-New("UIPadding", {
-PaddingLeft = UDim.new(0, 10),
-PaddingRight = UDim.new(0, 10),
-PaddingTop = UDim.new(0, 5),
-PaddingBottom = UDim.new(0, 5),
-}),
-New("UIStroke", { Thickness = 1, Color = C_BLUE, Transparency = 0.55 }),
-})
+	-- 有图标时：图标在上、标题在下；无图标时：标题居中占满球内
+	local function layoutContent()
+		if iconFrame then
+			iconHolder.Visible = true
+			iconHolder.Position = UDim2.new(0.5, 0, 0.5, -14)
+			titleLabel.Position = UDim2.new(0.5, 0, 0.5, 12)
+			titleLabel.Size = UDim2.new(1, -8, 0, 20)
+		else
+			iconHolder.Visible = false
+			titleLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+			titleLabel.Size = UDim2.new(1, -10, 1, -10)
+		end
+	end
 
--- ---------- 图标 ----------
-function api.SetIcon(_, icon)
-if iconFrame then
-iconFrame:Destroy()
-iconFrame = nil
-end
-if icon and icon ~= false then
-iconFrame = Creator.Image(icon, Window.Title or "OpenButton", 0, Window.Folder, "OpenButton", true, Window.IconThemed)
-iconFrame.Size = UDim2.new(1, 0, 1, 0)
-iconFrame.Parent = iconHolder
-defaultGlyph.Visible = false
-else
-defaultGlyph.Visible = true
-end
-end
-api:SetIcon(Window.Icon)
+	-- ---------- 图标 ----------
+	function api.SetIcon(_, icon)
+		if iconFrame then
+			iconFrame:Destroy()
+			iconFrame = nil
+		end
+		if icon and icon ~= false then
+			iconFrame = Creator.Image(icon, Window.Title or "OpenButton", 0, Window.Folder, "OpenButton", true, Window.IconThemed)
+			iconFrame.Size = UDim2.new(1, 0, 1, 0)
+			iconFrame.Parent = iconHolder
+		end
+		layoutContent()
+	end
+	api:SetIcon(Window.Icon)
 
--- ---------- 打开回调 ----------
-function api.BindOpen(_, callback)
-openCallback = callback
-end
-api:BindOpen(function()
-if Window and Window.Open then Window:Open() end
-end)
+	-- ---------- 标题 ----------
+	function api.SetTitle(_, value)
+		if not value then return end
+		currentTitle = value
+		titleLabel.Text = currentTitle
+		Creator:ChangeTranslationKey(titleLabel, currentTitle)
+	end
 
--- ---------- 长按拖动 / 点击 ----------
-local pressInput = nil
-local pressPos = Vector2.new(0, 0)
-local startPos = UDim2.new(0, 0, 0, 0)
-local holdToken = 0
-local dragging = false
-local longPressed = false
-local moved = false
+	-- ---------- 打开回调 ----------
+	function api.BindOpen(_, callback)
+		openCallback = callback
+	end
+	api:BindOpen(function()
+		if Window and Window.Open then Window:Open() end
+	end)
 
-local function setDragVisual(on)
-if on then
-Tween(uiscale, 0.18, { Scale = 1.12 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
-Tween(glow, 0.18, { ImageTransparency = 0.6 }):Play()
-Tween(stroke, 0.18, { Thickness = 2.6 }):Play()
-moveIcon.Visible = true
-titleLabel.Text = "拖动中"
-titleLabel.Visible = true
-else
-Tween(uiscale, 0.22, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
-Tween(glow, 0.22, { ImageTransparency = hovered and 0.74 or 0.88 }):Play()
-Tween(stroke, 0.22, { Thickness = strokeThickness }):Play()
-moveIcon.Visible = false
-titleLabel.Text = currentTitle
-titleLabel.Visible = alwaysShowTitle or hovered
-end
-end
+	-- ---------- 长按拖动 / 点击打开 ----------
+	local pressInput = nil
+	local pressPos = Vector2.new(0, 0)
+	local startPos = UDim2.new(0, 0, 0, 0)
+	local holdToken = 0
+	local dragging = false
+	local longPressed = false
+	local moved = false
 
-local function resetPress()
-holdToken = holdToken + 1
-pressInput = nil
-dragging = false
-longPressed = false
-moved = false
-end
+	local function setDragVisual(on)
+		if on then
+			Tween(uiscale, 0.18, { Scale = 1.12 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
+			Tween(glow, 0.18, { ImageTransparency = 0.6 }):Play()
+			Tween(stroke, 0.18, { Thickness = 2.6 }):Play()
+			Tween(titleLabel, 0.18, { TextTransparency = 0.35 }):Play()
+			moveIcon.Visible = true
+		else
+			Tween(uiscale, 0.22, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out):Play()
+			Tween(glow, 0.22, { ImageTransparency = hovered and 0.74 or 0.88 }):Play()
+			Tween(stroke, 0.22, { Thickness = strokeThickness }):Play()
+			Tween(titleLabel, 0.22, { TextTransparency = 0 }):Play()
+			moveIcon.Visible = false
+		end
+	end
 
-local function applyDrag(input)
-if not dragging or not pressInput then return end
-if pressInput.UserInputType == Enum.UserInputType.Touch then
-if input.UserInputType ~= Enum.UserInputType.Touch then return end
-elseif input.UserInputType ~= Enum.UserInputType.MouseMovement then
-return
-end
-local parent = container.Parent
-local vw = (parent and parent.AbsoluteSize.X) or workspace.CurrentCamera.ViewportSize.X
-local vh = (parent and parent.AbsoluteSize.Y) or workspace.CurrentCamera.ViewportSize.Y
-local bw, bh = container.AbsoluteSize.X, container.AbsoluteSize.Y
-local sx, sy = startPos.X.Scale, startPos.Y.Scale
-local dx = input.Position.X - pressPos.X
-local dy = input.Position.Y - pressPos.Y
-local ox = math.clamp(startPos.X.Offset + dx, bw / 2 - sx * vw, vw - bw / 2 - sx * vw)
-local oy = math.clamp(startPos.Y.Offset + dy, bh / 2 - sy * vh, vh - bh / 2 - sy * vh)
-container.Position = UDim2.new(sx, math.round(ox), sy, math.round(oy))
-end
+	local function resetPress()
+		holdToken = holdToken + 1
+		pressInput = nil
+		dragging = false
+		longPressed = false
+		moved = false
+	end
 
-Creator.AddSignal(hit.InputBegan, function(input)
-if input.UserInputType ~= Enum.UserInputType.MouseButton1
-and input.UserInputType ~= Enum.UserInputType.Touch then return end
-if pressInput then return end
-holdToken = holdToken + 1
-local token = holdToken
-pressInput = input
-pressPos = Vector2.new(input.Position.X, input.Position.Y)
-startPos = container.Position
-dragging = false
-longPressed = false
-moved = false
-task.delay(HOLD_TIME, function()
-if token ~= holdToken or not pressInput or not dragEnabled then return end
-longPressed = true
-dragging = true
-setDragVisual(true)
-end)
-end)
+	local function applyDrag(input)
+		if not dragging or not pressInput then return end
+		if pressInput.UserInputType == Enum.UserInputType.Touch then
+			if input.UserInputType ~= Enum.UserInputType.Touch then return end
+		elseif input.UserInputType ~= Enum.UserInputType.MouseMovement then
+			return
+		end
+		local parent = container.Parent
+		local vw = (parent and parent.AbsoluteSize.X) or workspace.CurrentCamera.ViewportSize.X
+		local vh = (parent and parent.AbsoluteSize.Y) or workspace.CurrentCamera.ViewportSize.Y
+		local bw, bh = container.AbsoluteSize.X, container.AbsoluteSize.Y
+		local sx, sy = startPos.X.Scale, startPos.Y.Scale
+		local dx = input.Position.X - pressPos.X
+		local dy = input.Position.Y - pressPos.Y
+		local ox = math.clamp(startPos.X.Offset + dx, bw / 2 - sx * vw, vw - bw / 2 - sx * vw)
+		local oy = math.clamp(startPos.Y.Offset + dy, bh / 2 - sy * vh, vh - bh / 2 - sy * vh)
+		container.Position = UDim2.new(sx, math.round(ox), sy, math.round(oy))
+	end
 
-Creator.AddSignal(UIS.InputChanged, function(input)
-if not pressInput then return end
-local dx = input.Position.X - pressPos.X
-local dy = input.Position.Y - pressPos.Y
-if math.sqrt(dx * dx + dy * dy) > CLICK_SLOP then moved = true end
-applyDrag(input)
-end)
+	Creator.AddSignal(hit.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1
+			and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		if pressInput then return end
+		holdToken = holdToken + 1
+		local token = holdToken
+		pressInput = input
+		pressPos = Vector2.new(input.Position.X, input.Position.Y)
+		startPos = container.Position
+		dragging = false
+		longPressed = false
+		moved = false
+		task.delay(HOLD_TIME, function()
+			if token ~= holdToken or not pressInput or not dragEnabled then return end
+			longPressed = true
+			dragging = true
+			setDragVisual(true)
+		end)
+	end)
 
-Creator.AddSignal(UIS.InputEnded, function(input)
-if not pressInput then return end
-if input ~= pressInput and input.UserInputType ~= pressInput.UserInputType then return end
-local wasLong, wasMoved = longPressed, moved
-resetPress()
-setDragVisual(false)
-if not wasLong and not wasMoved and openCallback then
-task.spawn(openCallback)
-end
-end)
+	Creator.AddSignal(UIS.InputChanged, function(input)
+		if not pressInput then return end
+		local dx = input.Position.X - pressPos.X
+		local dy = input.Position.Y - pressPos.Y
+		if math.sqrt(dx * dx + dy * dy) > CLICK_SLOP then moved = true end
+		applyDrag(input)
+	end)
 
-Creator.AddSignal(hit.MouseEnter, function()
-hovered = true
-if dragging then return end
-Tween(glow, 0.15, { ImageTransparency = 0.74 }):Play()
-if not alwaysShowTitle then titleLabel.Visible = true end
-end)
-Creator.AddSignal(hit.MouseLeave, function()
-hovered = false
-if dragging then return end
-Tween(glow, 0.15, { ImageTransparency = 0.88 }):Play()
-if not alwaysShowTitle then titleLabel.Visible = false end
-end)
+	Creator.AddSignal(UIS.InputEnded, function(input)
+		if not pressInput then return end
+		if input.UserInputType ~= pressInput.UserInputType then return end
+		local wasLong, wasMoved = longPressed, moved
+		resetPress()
+		setDragVisual(false)
+		if not wasLong and not wasMoved and openCallback then
+			task.spawn(openCallback)
+		end
+	end)
 
--- ---------- 对外 API（保持原有签名） ----------
-function api.Visible(_, value)
-container.Visible = value
-if not value then
-resetPress()
-setDragVisual(false)
-end
-end
+	Creator.AddSignal(hit.MouseEnter, function()
+		hovered = true
+		if dragging then return end
+		Tween(glow, 0.15, { ImageTransparency = 0.74 }):Play()
+	end)
+	Creator.AddSignal(hit.MouseLeave, function()
+		hovered = false
+		if dragging then return end
+		Tween(glow, 0.15, { ImageTransparency = 0.88 }):Play()
+	end)
 
-function api.SetScale(_, value)
-uiscale.Scale = value
-end
+	-- ---------- 对外 API（保持原有签名） ----------
+	function api.Visible(_, value)
+		container.Visible = value
+		if not value then
+			resetPress()
+			setDragVisual(false)
+		end
+	end
 
-function api.Edit(_, config)
-local cfg = {
-Title = config.Title,
-Icon = config.Icon,
-Enabled = config.Enabled,
-Position = config.Position,
-OnlyIcon = config.OnlyIcon or false,
-Draggable = config.Draggable,
-OnlyMobile = config.OnlyMobile,
-CornerRadius = config.CornerRadius or CORNER,
-StrokeThickness = config.StrokeThickness or 1.6,
-Scale = config.Scale or 1,
-Color = config.Color or STROKE_COLOR,
-}
+	function api.SetScale(_, value)
+		uiscale.Scale = value
+	end
 
-if cfg.Enabled == false then Window.IsOpenButtonEnabled = false end
-if cfg.OnlyMobile ~= false then
-cfg.OnlyMobile = true
-else
-Window.IsPC = false
-end
+	function api.Edit(_, config)
+		local cfg = {
+			Title = config.Title,
+			Icon = config.Icon,
+			Enabled = config.Enabled,
+			Position = config.Position,
+			OnlyIcon = config.OnlyIcon or false,
+			Draggable = config.Draggable,
+			OnlyMobile = config.OnlyMobile,
+			CornerRadius = config.CornerRadius or CORNER,
+			StrokeThickness = config.StrokeThickness or 1.6,
+			Scale = config.Scale or 1,
+			Color = config.Color or STROKE_COLOR,
+		}
 
-local radius = cfg.CornerRadius
-if not radius or radius.Scale >= 1 then radius = CORNER end
-squareCorner.CornerRadius = radius
-hitCorner.CornerRadius = UDim.new(0, math.max(radius.Offset - 2, 6))
-strokeThickness = cfg.StrokeThickness
-stroke.Thickness = strokeThickness
-strokeGradient.Color = cfg.Color
-glowGradient.Color = cfg.Color
-glyphGradient.Color = cfg.Color
+		if cfg.Enabled == false then Window.IsOpenButtonEnabled = false end
+		if cfg.OnlyMobile ~= false then
+			cfg.OnlyMobile = true
+		else
+			Window.IsPC = false
+		end
 
-dragEnabled = cfg.Draggable ~= false
-if cfg.Draggable == false then moveIcon.Visible = false end
-if cfg.Position then container.Position = cfg.Position end
+		local radius = cfg.CornerRadius
+		if not radius or radius.Scale >= 1 then radius = CORNER end
+		squareCorner.CornerRadius = radius
+		hitCorner.CornerRadius = UDim.new(0, math.max(radius.Offset - 2, 6))
+		strokeThickness = cfg.StrokeThickness
+		stroke.Thickness = strokeThickness
+		strokeGradient.Color = cfg.Color
+		glowGradient.Color = cfg.Color
 
-if cfg.Title then
-currentTitle = cfg.Title
-titleLabel.Text = currentTitle
-Creator:ChangeTranslationKey(titleLabel, cfg.Title)
-end
-alwaysShowTitle = cfg.OnlyIcon == false
-titleLabel.Visible = alwaysShowTitle
+		dragEnabled = cfg.Draggable ~= false
+		if cfg.Draggable == false then moveIcon.Visible = false end
+		if cfg.Position then container.Position = cfg.Position end
 
-if cfg.Icon ~= nil then api:SetIcon(cfg.Icon) end
-api:SetScale(cfg.Scale)
-end
+		if cfg.Icon ~= nil then api:SetIcon(cfg.Icon) end
 
-return api
+		if cfg.Title then
+			currentTitle = cfg.Title
+			titleLabel.Text = currentTitle
+			Creator:ChangeTranslationKey(titleLabel, cfg.Title)
+		end
+		-- 标题默认常驻球内；OnlyIcon=true 且确实有图标时才隐藏标题
+		titleLabel.Visible = (not cfg.OnlyIcon) or (iconFrame == nil)
+
+		api:SetScale(cfg.Scale)
+	end
+
+	return api
 end
 
 return OpenButton end function a.B()
@@ -14239,6 +14234,7 @@ end
 function aw.SetTitle(A,B)
 aw.Title=B
 x.Text=B
+if aw.OpenButtonMain and aw.OpenButtonMain.SetTitle then aw.OpenButtonMain:SetTitle(B) end
 end
 
 function aw.SetAuthor(A,B)
